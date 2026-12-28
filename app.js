@@ -73,7 +73,7 @@ async function verObra(o) {
     L.append(el('li', {}, b));
   });
   $('o-info').textContent = fs.length ? `${plural(n, 'página', 'páginas')} na ordem em que foram tiradas. Toque numa foto para ajustar.` : 'Ainda sem fotos. Aponte o celular para o caderno aberto e o app dispara sozinho.';
-  $('b-pdf').disabled = !n;
+  $('b-pdf').disabled = !n; $('b-ver').hidden = !n;
 }
 $('b-volta').onclick = () => verObras().catch(falha);
 $('b-nome').onclick = async () => { const n = await pedirNome('Renomear obra', obra.nome); if (n) { obra.nome = n; delete obra.pdf; await salvar('obras', obra); verObra(obra); } };
@@ -102,14 +102,29 @@ $('arq').onchange = async e => {
 const cam = { ligada: false, auto: true };
 const video = $('video');
 function avisar(t, c) { if ($('aviso').textContent !== t) $('aviso').textContent = t; $('aviso').className = c || ''; }
-let audio; function som(bom) {
-  try { audio = audio || new AudioContext(); const t = audio.currentTime; (bom ? [660, 990] : [300]).forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.18, t + i * .11); g.gain.exponentialRampToValueAtTime(.001, t + i * .11 + .16); o.connect(g).connect(audio.destination); o.start(t + i * .11); o.stop(t + i * .11 + .18); }); } catch (e) { }
+let audio, comSom = true; try { comSom = localStorage.getItem('som') !== 'nao'; } catch (e) { }
+function acordarSom() { // o celular só libera som e voz depois de um toque
+  try { audio = audio || new AudioContext(); if (audio.state !== 'running') audio.resume().catch(() => { }); } catch (e) { }
+}
+function falar(t) {
+  if (!comSom || !window.speechSynthesis) return;
+  try { const f = new SpeechSynthesisUtterance(t), vs = speechSynthesis.getVoices(); f.lang = 'pt-BR'; f.voice = vs.find(v => /^pt[-_]BR/i.test(v.lang)) || null; f.rate = 1.1; speechSynthesis.cancel(); speechSynthesis.speak(f); } catch (e) { }
+}
+function som(bom, fala) {
+  if (comSom) {
+    acordarSom();
+    try { const t = audio.currentTime + .02; (bom ? [784, 1175] : [300, 220]).forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(), q = t + i * .14; o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.55, q); g.gain.exponentialRampToValueAtTime(.001, q + .3); o.connect(g).connect(audio.destination); o.start(q); o.stop(q + .32); }); } catch (e) { }
+    if (fala) setTimeout(() => cam.ligada && falar(fala), 420);
+  }
   if (navigator.vibrate) navigator.vibrate(bom ? 80 : [60, 60, 60]);
 }
+function mostrarSom() { $('b-som').textContent = comSom ? 'Som ligado' : 'Som desligado'; $('b-som').setAttribute('aria-pressed', comSom); }
+$('b-som').onclick = () => { comSom = !comSom; try { localStorage.setItem('som', comSom ? 'sim' : 'nao'); } catch (e) { } mostrarSom(); if (comSom) som(true, 'Som ligado'); else if (window.speechSynthesis) speechSynthesis.cancel(); };
+mostrarSom();
 addEventListener('devicemotion', e => { const r = e.rotationRate; if (r && r.alpha !== null) { const v = Math.hypot(r.alpha, r.beta, r.gamma); cam.giro = cam.giro === undefined ? v : cam.giro * .7 + v * .3; } });
 async function contar() { const fs = await fotosDe(obra), n = fs.reduce((s, f) => s + visiveis(f).length, 0); $('c-conta').textContent = plural(n, 'página', 'páginas'); return fs; }
 async function abrirCamera(refazer) {
-  try { audio = audio || new AudioContext(); if (audio.state === 'suspended') audio.resume(); } catch (e) { }
+  acordarSom(); falar(' ');
   if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) DeviceMotionEvent.requestPermission().catch(() => { });
   tela('camera'); Object.assign(cam, { ligada: true, ocupada: false, refazer: refazer || null, ultima: null, virou: false, dica: 0, antes: null, firme: 0, desde: 0, perdida: 0 });
   $('c-obra').textContent = obra.nome; $('b-duas').textContent = obra.duas ? '2 páginas' : '1 página'; avisar('Abrindo a câmera…');
@@ -206,12 +221,12 @@ async function fotografar(manual) {
       if (r.nitidez >= LIMITE_NITIDEZ) break;
     }
     if (!melhor || !cam.ligada) return;
-    if (!melhor.r.achou && !manual) { avisar('Não achei as bordas. Tente de novo.', 'ruim'); som(false); await espera(900); return; }
+    if (!melhor.r.achou && !manual) { avisar('Não achei as bordas. Tente de novo.', 'ruim'); som(false, 'Não achei as bordas. Tente de novo.'); await espera(900); return; }
     if (!manual && !cam.refazer && cam.ultima && Visao.parecidas(cam.ultima, melhor.r.digital) > .8) { cam.virou = false; avisar('Esta página já foi. Vire a página', 'bom'); await espera(900); return; }
     let f;
     if (cam.refazer) { const v = cam.refazer; f = await guardar(o, melhor.blob, melhor.r, { id: v.id, ordem: v.ordem, fora: v.fora }); fecharCamera(); som(true); return abrirAjuste(f); }
     f = await guardar(o, melhor.blob, melhor.r); cam.ultima = f.digital; cam.virou = false; await contar();
-    som(!f.aviso); avisar(f.aviso === 'tremida' ? 'Guardada, mas pode estar tremida. Falta luz?' : f.aviso ? 'Guardada. Confira o recorte depois.' : 'Ficou nítida. Vire a página', f.aviso ? 'ruim' : 'bom');
+    som(!f.aviso, f.aviso === 'tremida' ? 'Guardei, mas pode estar tremida.' : f.aviso ? 'Guardei. Confira o recorte depois.' : 'Foto certa. Vire a página.'); avisar(f.aviso === 'tremida' ? 'Guardada, mas pode estar tremida. Falta luz?' : f.aviso ? 'Guardada. Confira o recorte depois.' : 'Ficou nítida. Vire a página', f.aviso ? 'ruim' : 'bom');
     await espera(f.aviso ? 2200 : 1000);
   } catch (e) { falha(e); await espera(1000); }
   finally { cam.ocupada = false; cam.desde = 0; cam.firme = 0; }
@@ -278,16 +293,36 @@ function pdfZerar() { arquivo = null; $('p-criar').hidden = false; $('p-criar').
 $('b-pdf').onclick = () => { pdfZerar(); $('p-nome').value = obra.pdf || obra.nome; $('d-pdf').showModal(); };
 $('p-x').onclick = () => $('d-pdf').close();
 $('p-nome').oninput = pdfZerar; document.querySelectorAll('[name=folha]').forEach(r => r.onchange = pdfZerar);
+// prévia: as mesmas imagens e a mesma divisão que vão para o arquivo
+const juntas = () => document.querySelector('[name=folha]:checked').value === 'jun';
+async function folhasDe(o) { const fs = (await fotosDe(o)).map(visiveis).filter(v => v.length); return juntas() ? fs : fs.flat().map(p => [p]); }
+let vUrls = [];
+async function verPDF(nome) {
+  const fl = await folhasDe(obra), V = $('v-folhas'); V.textContent = ''; $('v-nome').textContent = nome + '.pdf';
+  $('v-info').textContent = plural(fl.length, 'folha', 'folhas') + '. Toque numa folha para ampliar.';
+  fl.forEach((f, i) => {
+    const fig = el('figure', { className: 'folha' }), b = el('button', { ariaLabel: `Ampliar folha ${i + 1}` }, ...f.map(p => { const u = URL.createObjectURL(p.blob); vUrls.push(u); return el('img', { loading: 'lazy', width: p.w, height: p.h, style: 'height:auto', className: f.length < 2 ? 'so' : '', src: u, alt: '' }); }));
+    b.onclick = e => {
+      const r = b.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height, perto = fig.classList.toggle('perto');
+      const n = b.getBoundingClientRect(), D = $('d-ver'); D.scrollTop += n.top + n.height * fy - D.clientHeight / 2; D.scrollLeft = perto ? D.scrollLeft + n.left + n.width * fx - D.clientWidth / 2 : 0;
+    };
+    fig.append(b, el('figcaption', { textContent: `Folha ${i + 1} de ${fl.length}` })); V.append(fig);
+  });
+  $('d-ver').showModal(); $('d-ver').scrollTo(0, 0);
+}
+$('d-ver').addEventListener('close', () => { $('v-folhas').textContent = ''; vUrls.forEach(URL.revokeObjectURL); vUrls = []; });
+$('v-x').onclick = () => $('d-ver').close();
+$('b-ver').onclick = () => verPDF(limparNome(obra.pdf || obra.nome)).catch(falha);
+$('p-ver').onclick = () => verPDF(limparNome($('p-nome').value) || obra.nome).catch(falha);
 $('p-criar').onclick = async () => {
   const nome = limparNome($('p-nome').value); if (!nome) { $('p-info').textContent = 'Escreva um nome para o arquivo.'; $('p-nome').focus(); return; }
   $('p-criar').disabled = true; $('p-info').textContent = 'Montando o PDF…';
   try {
-    const fs = (await fotosDe(obra)).map(visiveis).filter(v => v.length), jun = document.querySelector('[name=folha]:checked').value === 'jun';
-    const b = await criarPDF(jun ? fs : fs.flat().map(p => [p]), nome);
+    const fl = await folhasDe(obra), b = await criarPDF(fl, nome);
     arquivo = new File([b], nome + '.pdf', { type: 'application/pdf' }); obra.pdf = nome; await salvar('obras', obra);
     const pode = navigator.canShare && navigator.canShare({ files: [arquivo] });
     $('p-criar').hidden = true; $('p-envia').hidden = !pode; $('p-baixa').hidden = false;
-    $('p-info').textContent = `${nome}.pdf pronto: ${plural(fs.flat().length, 'página', 'páginas')}, ${(b.size / 1048576).toFixed(1).replace('.', ',')} MB. ` + (pode ? 'Ao enviar, escolha “Drive”, depois a conta e a pasta.' : 'Este navegador não envia direto. Salve o arquivo e suba pelo app do Drive.');
+    $('p-info').textContent = `${nome}.pdf pronto: ${plural(fl.flat().length, 'página', 'páginas')}, ${(b.size / 1048576).toFixed(1).replace('.', ',')} MB. ` + (pode ? 'Ao enviar, escolha “Drive”, depois a conta e a pasta.' : 'Este navegador não envia direto. Salve o arquivo e suba pelo app do Drive.');
   } catch (e) { pdfZerar(); $('p-info').textContent = 'Não consegui montar o PDF: ' + e.message; }
 };
 $('p-envia').onclick = async () => { try { await navigator.share({ files: [arquivo], title: arquivo.name }); } catch (e) { if (e.name !== 'AbortError') $('p-info').textContent = 'O envio não abriu. Use “Salvar no celular” e suba pelo app do Drive.'; } };

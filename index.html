@@ -21,14 +21,14 @@
   <header><button class="ic" id="b-volta" aria-label="Voltar">‹</button><h1 id="o-nome"></h1><button class="leve" id="b-nome">Renomear</button></header>
   <p id="o-info" class="info"></p>
   <ol id="fotos"></ol>
-  <div class="secund"><button class="leve" id="b-galeria">Trazer fotos da galeria</button><button class="leve perigo" id="b-apagaobra">Apagar obra</button></div>
+  <div class="secund"><button class="leve" id="b-ver">Ver PDF</button><button class="leve" id="b-galeria">Trazer fotos da galeria</button><button class="leve perigo" id="b-apagaobra">Apagar obra</button></div>
   <input type="file" id="arq" accept="image/*" multiple hidden>
   <footer><button class="forte" id="b-camera">Tirar fotos</button><button class="medio" id="b-pdf">Criar PDF</button></footer>
 </main>
 
 <main id="t-camera" class="tela" hidden>
   <div id="visor"><video id="video" playsinline muted autoplay></video><canvas id="traco"></canvas><div id="clarao"></div></div>
-  <div id="topo"><strong id="c-obra"></strong><span id="c-conta" class="num"></span></div>
+  <div id="topo"><strong id="c-obra"></strong><span id="c-conta" class="num"></span><button class="cam" id="b-som" aria-pressed="true">Som ligado</button></div>
   <div id="aviso" role="status"></div>
   <div id="controles">
     <button class="cam" id="b-luz" hidden aria-pressed="false">Luz</button>
@@ -58,8 +58,9 @@
   <label for="p-nome">Nome do arquivo</label><input id="p-nome" autocomplete="off" maxlength="120">
   <fieldset><legend>Folhas</legend><label class="op"><input type="radio" name="folha" value="sep" checked> Uma página por folha</label><label class="op"><input type="radio" name="folha" value="jun"> As duas páginas juntas</label></fieldset>
   <p id="p-info" role="status"></p>
-  <div class="acoes col"><button class="forte" id="p-criar">Criar PDF</button><button class="forte" id="p-envia" hidden>Enviar para o Google Drive</button><button class="medio" id="p-baixa" hidden>Salvar no celular</button><button class="leve" id="p-x">Fechar</button></div>
+  <div class="acoes col"><button class="medio" id="p-ver">Ver PDF antes</button><button class="forte" id="p-criar">Criar PDF</button><button class="forte" id="p-envia" hidden>Enviar para o Google Drive</button><button class="medio" id="p-baixa" hidden>Salvar no celular</button><button class="leve" id="p-x">Fechar</button></div>
 </dialog>
+<dialog id="d-ver" aria-labelledby="v-nome"><div id="v-topo"><h2 id="v-nome"></h2><button class="leve" id="v-x">Fechar</button></div><p class="info" id="v-info"></p><div id="v-folhas"></div></dialog>
 <div id="recado" role="status"></div>
 <script src="visao.js"></script><script src="pdf.js"></script><script src="app.js"></script>
 </body></html>
