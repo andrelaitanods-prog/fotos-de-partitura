@@ -46,6 +46,7 @@ dialog label{color:var(--cinza)}dialog input:not([type=radio]){width:100%;min-he
 fieldset{border:0;padding:0;margin:16px 0 0}legend{color:var(--cinza)}.op{display:flex;align-items:center;gap:10px;min-height:46px;color:var(--tinta)}
 .acoes{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.acoes.col{flex-direction:column}
 #p-info:empty{display:none}
+#i-passos{list-style:decimal;padding-left:1.4em;margin-bottom:14px}#i-passos li{margin-bottom:8px}#d-instala .info{margin:0}
 #d-ver{width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0;padding:0 12px 24px;background:#d9ddd8;overflow:auto}
 #v-topo{position:sticky;top:0;left:-12px;z-index:1;display:flex;align-items:center;gap:8px;margin:0 -12px;padding:calc(4px + env(safe-area-inset-top)) 12px 4px;background:#d9ddd8}#v-topo h2{flex:1;margin:0;min-width:0;overflow-wrap:anywhere}#v-topo button{color:var(--tinta)}
 #d-ver .info{position:sticky;left:0;color:#48504d}

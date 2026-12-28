@@ -14,6 +14,7 @@
   <header><h1>Fotos de Partitura</h1></header>
   <ul id="lista"></ul>
   <p id="vazio" class="vazio" hidden>Crie uma obra e comece a fotografar. Cada obra vira um PDF, então as páginas nunca se misturam.</p>
+  <div class="secund"><button class="medio" id="b-instala">Instalar no celular</button></div>
   <footer><button class="forte" id="b-nova">Nova obra</button></footer>
 </main>
 
@@ -60,6 +61,7 @@
   <p id="p-info" role="status"></p>
   <div class="acoes col"><button class="medio" id="p-ver">Ver PDF antes</button><button class="forte" id="p-criar">Criar PDF</button><button class="forte" id="p-envia" hidden>Enviar para o Google Drive</button><button class="medio" id="p-baixa" hidden>Salvar no celular</button><button class="leve" id="p-x">Fechar</button></div>
 </dialog>
+<dialog id="d-instala"><form method="dialog"><h2>Instalar no celular</h2><ol id="i-passos"></ol><p id="i-nota" class="info"></p><div class="acoes"><button class="forte">Entendi</button></div></form></dialog>
 <dialog id="d-ver" aria-labelledby="v-nome"><div id="v-topo"><h2 id="v-nome"></h2><button class="leve" id="v-x">Fechar</button></div><p class="info" id="v-info"></p><div id="v-folhas"></div></dialog>
 <div id="recado" role="status"></div>
 <script src="visao.js"></script><script src="pdf.js"></script><script src="app.js"></script>

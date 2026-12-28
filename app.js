@@ -328,5 +328,26 @@ $('p-criar').onclick = async () => {
 $('p-envia').onclick = async () => { try { await navigator.share({ files: [arquivo], title: arquivo.name }); } catch (e) { if (e.name !== 'AbortError') $('p-info').textContent = 'O envio não abriu. Use “Salvar no celular” e suba pelo app do Drive.'; } };
 $('p-baixa').onclick = () => { const a = el('a', { href: URL.createObjectURL(arquivo), download: arquivo.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
 
+// ---------- instalar
+let convite = null;
+const instalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const mostrarInstala = () => { $('b-instala').hidden = instalado(); };
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); convite = e; mostrarInstala(); });
+addEventListener('appinstalled', () => { convite = null; $('b-instala').hidden = true; recado('Instalado. Procure o ícone “Partitura”.'); });
+function ensinarInstalar() {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const passos = ios ? ['Abra esta página no Safari.', 'Toque em Compartilhar (o quadrado com a seta para cima).', 'Toque em “Adicionar à Tela de Início” e confirme.']
+    : ['Abra esta página no Chrome.', 'Toque no menu ⋮, no alto da tela.', 'Toque em “Adicionar à tela inicial” ou “Instalar app” e confirme.'];
+  $('i-passos').replaceChildren(...passos.map(t => el('li', { textContent: t })));
+  $('i-nota').textContent = ios ? 'O app instalado começa vazio: antes, crie o PDF das obras que já fotografou aqui.' : 'Se o ícone não aparecer num Xiaomi ou Redmi, libere “Atalhos na tela inicial” nas permissões do Chrome.';
+  dialogo($('d-instala'));
+}
+$('b-instala').onclick = async () => {
+  if (!convite) return ensinarInstalar();
+  const c = convite; convite = null; // cada convite só pode ser usado uma vez
+  try { c.prompt(); await c.userChoice; } catch (e) { console.error(e); ensinarInstalar(); }
+};
+mostrarInstala();
+
 pronto.then(verObras).catch(falha);
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('sem modo offline', e));
