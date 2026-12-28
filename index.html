@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fotos de Partitura</title>
+<meta name="theme-color" content="#f3f4f1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png"><link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main id="t-obras" class="tela">
+  <header><h1>Fotos de Partitura</h1></header>
+  <ul id="lista"></ul>
+  <p id="vazio" class="vazio" hidden>Crie uma obra e comece a fotografar. Cada obra vira um PDF, então as páginas nunca se misturam.</p>
+  <footer><button class="forte" id="b-nova">Nova obra</button></footer>
+</main>
+
+<main id="t-obra" class="tela" hidden>
+  <header><button class="ic" id="b-volta" aria-label="Voltar">‹</button><h1 id="o-nome"></h1><button class="leve" id="b-nome">Renomear</button></header>
+  <p id="o-info" class="info"></p>
+  <ol id="fotos"></ol>
+  <div class="secund"><button class="leve" id="b-galeria">Trazer fotos da galeria</button><button class="leve perigo" id="b-apagaobra">Apagar obra</button></div>
+  <input type="file" id="arq" accept="image/*" multiple hidden>
+  <footer><button class="forte" id="b-camera">Tirar fotos</button><button class="medio" id="b-pdf">Criar PDF</button></footer>
+</main>
+
+<main id="t-camera" class="tela" hidden>
+  <div id="visor"><video id="video" playsinline muted autoplay></video><canvas id="traco"></canvas><div id="clarao"></div></div>
+  <div id="topo"><strong id="c-obra"></strong><span id="c-conta" class="num"></span></div>
+  <div id="aviso" role="status"></div>
+  <div id="controles">
+    <button class="cam" id="b-luz" hidden aria-pressed="false">Luz</button>
+    <button class="cam" id="b-auto" aria-pressed="true">Automático</button>
+    <button id="b-foto" aria-label="Tirar foto"></button>
+    <button class="cam" id="b-duas">2 páginas</button>
+    <button class="cam" id="b-pronto">Pronto</button>
+  </div>
+</main>
+
+<main id="t-ajuste" class="tela" hidden>
+  <header><button class="ic" id="a-volta" aria-label="Voltar">‹</button><h1 id="a-titulo"></h1></header>
+  <p class="info">Arraste os pontos até os cantos do papel e a dobra do meio.</p>
+  <div id="a-area"><canvas id="a-canvas"></canvas></div>
+  <div id="a-previa"></div>
+  <div class="secund">
+    <button class="leve" id="a-gira">Girar</button><button class="leve" id="a-filtro"></button>
+    <button class="leve" id="a-antes">Mover para antes</button><button class="leve" id="a-depois">Mover para depois</button>
+    <button class="leve" id="a-refaz">Tirar de novo</button><button class="leve perigo" id="a-apaga">Apagar foto</button>
+  </div>
+  <footer><button class="forte" id="a-ok">Concluir</button></footer>
+</main>
+
+<dialog id="d-nome"><form method="dialog"><h2 id="dn-t"></h2><label for="dn-i">Nome</label><input id="dn-i" autocomplete="off" required maxlength="120"><div class="acoes"><button type="button" class="leve" id="dn-x">Cancelar</button><button class="forte" value="ok" id="dn-ok">Salvar</button></div></form></dialog>
+<dialog id="d-sim"><form method="dialog"><h2 id="ds-t"></h2><p id="ds-p"></p><div class="acoes"><button class="leve" value="">Cancelar</button><button class="forte perigoso" value="ok" id="ds-ok">Apagar</button></div></form></dialog>
+<dialog id="d-pdf"><h2>Criar PDF</h2>
+  <label for="p-nome">Nome do arquivo</label><input id="p-nome" autocomplete="off" maxlength="120">
+  <fieldset><legend>Folhas</legend><label class="op"><input type="radio" name="folha" value="sep" checked> Uma página por folha</label><label class="op"><input type="radio" name="folha" value="jun"> As duas páginas juntas</label></fieldset>
+  <p id="p-info" role="status"></p>
+  <div class="acoes col"><button class="forte" id="p-criar">Criar PDF</button><button class="forte" id="p-envia" hidden>Enviar para o Google Drive</button><button class="medio" id="p-baixa" hidden>Salvar no celular</button><button class="leve" id="p-x">Fechar</button></div>
+</dialog>
+<div id="recado" role="status"></div>
+<script src="visao.js"></script><script src="pdf.js"></script><script src="app.js"></script>
+</body></html>
