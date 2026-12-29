@@ -29,19 +29,21 @@ const acoes = {
     const p = girar(d.pontos, duas, giro);
     return { pontos: p, dica: d.seg.t, digital: V.digital(img, p) };
   },
-  async nitidezCentro({ blob }) { // compara fotos da mesma sequência
-    const b = await createImageBitmap(blob), w = Math.round(b.width * .5), h = Math.round(b.height * .35);
-    const [, x] = tela(w, h); x.drawImage(b, (b.width - w) / 2, (b.height - h) / 2, w, h, 0, 0, w, h); b.close();
-    return V.nitidez(x.getImageData(0, 0, w, h));
+  async nitidezFoto({ blob, pontos, duas }) { // compara fotos da mesma sequência: vale a página menos nítida
+    const b = await createImageBitmap(blob, { imageOrientation: 'from-image' }); let pior = 1;
+    for (const [x, y, w, h, k] of V.miolos(pontos, duas, b.width, b.height)) { const [, c] = tela(w, h); c.drawImage(b, x, y, w, h, 0, 0, w, h); pior = Math.min(pior, V.nitidez(c.getImageData(0, 0, w, h), k)); }
+    b.close(); return pior;
   },
   async processar({ blob, pontos, duas, giro, filtro }) {
     const img = await abrir(blob); let achou = true, p = pontos;
     if (!p) { const d = V.detectar(img, duas); achou = !!d; p = girar(d ? d.pontos : PADRAO, duas, giro); }
-    const pg = V.recortar(img, p, duas), nitidez = Math.max(...pg.map(V.nitidez)), paginas = [];
+    const pg = V.recortar(img, p, duas), paginas = [], ns = [];
     for (const g of pg) {
-      const f = filtro === 'cor' ? g : V.limpar(g);
+      const l = V.limpar(g), f = filtro === 'cor' ? g : l; ns.push([V.nitidez(g), V.tinta(l)]);
       paginas.push({ ...await jpeg(f, .86), mini: (await jpeg(f, .8, 420)).blob });
     }
+    // as duas páginas precisam estar nítidas; página em branco não conta
+    const com = ns.filter(n => n[1] > .002), nitidez = com.length ? Math.min(...com.map(n => n[0])) : Math.max(...ns.map(n => n[0]));
     return { pontos: p, achou, paginas, nitidez, digital: V.digital(V.reduzir(img, 300), p) };
   }
 };

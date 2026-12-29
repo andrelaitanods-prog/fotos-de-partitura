@@ -67,7 +67,7 @@ async function verObra(o) {
   const fs = await fotosDe(o), L = $('fotos'); L.textContent = ''; let n = 0;
   fs.forEach(f => {
     const v = visiveis(f), de = n + 1; n += v.length;
-    const leg = !v.length ? 'Fora do PDF' : v.length === 1 ? 'Página ' + de : `Páginas ${de} e ${n}`;
+    const leg = !v.length ? 'Apagada do PDF. Toque para recuperar' : v.length === 1 ? 'Página ' + de : `Páginas ${de} e ${n}`;
     const b = el('button', { onclick: () => abrirAjuste(f) }, el('div', { className: 'par' + (v.length < 2 ? ' uma' : '') }, ...(v.length ? v : f.paginas).map(p => el('img', { src: url(p.mini), alt: '' }))),
       el('div', { className: 'leg' }, el('span', { textContent: leg }), f.aviso ? el('em', { textContent: f.aviso === 'tremida' ? 'Pode estar tremida' : 'Confira o recorte' }) : ''));
     L.append(el('li', {}, b));
@@ -121,7 +121,43 @@ function som(bom, fala) {
 function mostrarSom() { $('b-som').textContent = comSom ? 'Som ligado' : 'Som desligado'; $('b-som').setAttribute('aria-pressed', comSom); }
 $('b-som').onclick = () => { comSom = !comSom; try { localStorage.setItem('som', comSom ? 'sim' : 'nao'); } catch (e) { } mostrarSom(); if (comSom) som(true, 'Som ligado'); else if (window.speechSynthesis) speechSynthesis.cancel(); };
 mostrarSom();
-addEventListener('devicemotion', e => { const r = e.rotationRate; if (r && r.alpha !== null) { const v = Math.hypot(r.alpha, r.beta, r.gamma); cam.giro = cam.giro === undefined ? v : cam.giro * .7 + v * .3; } });
+// Giroscópio: aprende o tremor desta mão e espera os instantes mais calmos dela
+const tremor = []; let tBarra = 0;
+addEventListener('devicemotion', e => {
+  const r = e.rotationRate; if (!cam.ligada || !r || r.alpha === null) return;
+  const v = Math.hypot(r.alpha, r.beta, r.gamma), t = performance.now(); cam.giro = cam.giro === undefined ? v : cam.giro * .5 + v * .5;
+  tremor.push([t, cam.giro]); while (tremor.length && t - tremor[0][0] > 3000) tremor.shift();
+  if (t - tBarra > 90) { tBarra = t; $('firmeza').hidden = false; $('f-barra').style.transform = `scaleX(${Math.max(.03, 1 - cam.giro / 14)})`; $('firmeza').className = calma() ? 'boa' : ''; }
+});
+function calma() {
+  if (cam.giro === undefined || tremor.length < 12) return true;
+  const o = tremor.map(x => x[1]).sort((a, b) => a - b);
+  return cam.giro <= Math.min(20, Math.max(1.2, o[Math.floor(o.length * .3)]));
+}
+async function esperarCalma(max) { const t = performance.now(); while (!calma() && performance.now() - t < max) await espera(12); }
+
+/* Obturador rápido: é o que mais corta o borrão. Onde o Chrome deixa (Android), encurta a exposição
+   e compensa no ISO. Se a imagem escurecer demais ou algo falhar, volta ao automático. */
+const claridade = () => { const c = document.createElement('canvas'); c.width = 64; c.height = 48; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(video, 0, 0, 64, 48); const d = x.getImageData(0, 0, 64, 48).data, l = []; for (let i = 0; i < d.length; i += 4) l.push(d[i + 1]); l.sort((a, b) => a - b); return l[Math.floor(l.length * .85)]; };
+async function obturadorRapido() {
+  const T = cam.trilha, cap = T && T.getCapabilities ? T.getCapabilities() : {}; cam.expo = 'auto';
+  if (!cap.exposureTime || !cap.iso || !(cap.exposureMode || []).includes('manual')) return;
+  cam.medindo = Date.now();
+  const auto = () => T.applyConstraints({ advanced: [{ exposureMode: 'continuous' }] }).catch(() => { });
+  try {
+    await auto(); await espera(900); // deixa o automático medir a luz
+    const s = T.getSettings(), t0 = s.exposureTime, i0 = s.iso; if (!t0 || !i0 || cam.trilha !== T) return;
+    const ALVO = 60, isoMax = Math.min(cap.iso.max, Math.max(1600, i0)); // 60 = 6 ms, perto de 1/160 s
+    if (t0 <= ALVO) { cam.expo = 'ja-rapida'; return; }
+    const t = Math.max(ALVO, cap.exposureTime.min, t0 * i0 / (isoMax * 1.7)), iso = Math.min(isoMax, i0 * t0 / t); // aceita ficar um pouco escuro
+    if (t > t0 * .85) return;
+    const antes = claridade();
+    await T.applyConstraints({ advanced: [{ exposureMode: 'manual', exposureTime: t, iso }] }); await espera(500);
+    const depois = claridade(); cam.expo = 'rapida'; cam.claro = depois;
+    if (depois < 55 || depois < antes * .4 || depois > 252 && antes < 245) { cam.expo = 'auto'; await auto(); }
+  } catch (e) { console.warn('exposição automática', e); cam.expo = 'auto'; await auto(); }
+  finally { cam.medindo = 0; }
+}
 async function contar() { const fs = await fotosDe(obra), n = fs.reduce((s, f) => s + visiveis(f).length, 0); $('c-conta').textContent = plural(n, 'página', 'páginas'); return fs; }
 async function abrirCamera(refazer) {
   acordarSom(); falar(' ');
@@ -146,7 +182,8 @@ async function abrirCamera(refazer) {
     if (m > Math.max(video.videoWidth, video.videoHeight) * 1.15) cam.captura = { ic, op: { imageWidth: m, imageHeight: pc.imageHeight.max } };
   } catch (e) { }
   try { cam.trava = await navigator.wakeLock.request('screen'); } catch (e) { }
-  olhar(++cam.vez || (cam.vez = 1));
+  tremor.length = 0; cam.giro = undefined; $('firmeza').hidden = true;
+  olhar(cam.vez = (cam.vez || 0) + 1); obturadorRapido();
 }
 function fecharCamera() { cam.ligada = false; if (cam.fluxo) cam.fluxo.getTracks().forEach(t => t.stop()); cam.fluxo = null; video.srcObject = null; if (cam.trava) cam.trava.release().catch(() => { }); cam.trava = null; }
 function tracar(p, cor) {
@@ -184,37 +221,47 @@ async function olhar(vez) {
     if (!cam.auto) { avisar('Pode tirar'); continue; }
     if (!cam.desde) cam.desde = Date.now();
     avisar('Segure assim…');
-    const s = (Date.now() - cam.desde) / 1000, tolera = Math.min(9, 1.5 + s * 1.5); // espera um instante calmo, mas não exige mão parada
-    if (cam.firme >= 3 && cam.nova >= 4 && (cam.giro === undefined || cam.giro < tolera)) await fotografar(false);
+    const s = (Date.now() - cam.desde) / 1000; // espera um instante calmo desta mão, mas não para sempre
+    if (Date.now() - (cam.medindo || 0) > 3000 && cam.firme >= 3 && cam.nova >= 4 && (calma() || s > 4)) await fotografar(false);
+    else if (cam.expo === 'rapida' && Date.now() - (cam.medida || 0) > 4000) { // a luz mudou: mede de novo
+      cam.medida = Date.now(); const l = claridade(); if (l < cam.claro * .6 || l > 253 || l > cam.claro * 1.6) await obturadorRapido();
+    }
   }
 }
-async function sequencia() { // várias fotos seguidas; fica só a mais nítida
-  let melhor = null;
-  if (cam.captura) {
-    for (let i = 0; i < 3; i++) try {
-      const b = await cam.captura.ic.takePhoto(cam.captura.op), n = await oficina('nitidezCentro', { blob: b });
-      if (!melhor || n > melhor.n) melhor = { b, n };
+async function sequencia(porVideo) { // várias fotos seguidas; fica a que tem as duas páginas mais nítidas
+  const pts = cam.antes || [[.08, .2], [.5, .2], [.92, .2], [.92, .8], [.5, .8], [.08, .8]], BOA = .27;
+  if (cam.captura && !porVideo) {
+    let melhor = null;
+    for (let i = 0; i < 5 && cam.ligada; i++) try {
+      await esperarCalma(700);
+      const b = await cam.captura.ic.takePhoto(cam.captura.op), n = await oficina('nitidezFoto', { blob: b, pontos: pts, duas: obra.duas });
+      if (!melhor || n > melhor.n) melhor = { b, n }; if (n >= BOA || i > 1 && melhor.n >= .17) break;
     } catch (e) { console.error(e); cam.captura = null; break; }
     if (melhor) return melhor.b;
   }
-  const w = video.videoWidth, h = video.videoHeight, novo = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-  let a = novo(), b = novo(), nota = -1; const cw = Math.round(w * .5), ch = Math.round(h * .35), r = document.createElement('canvas'); r.width = cw; r.height = ch; const rx = r.getContext('2d', { willReadFrequently: true });
-  for (let i = 0; i < 8; i++) {
-    b.getContext('2d').drawImage(video, 0, 0); rx.drawImage(b, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cw, ch);
-    const n = Visao.nitidez(rx.getImageData(0, 0, cw, ch)); if (n > nota) { nota = n;[a, b] = [b, a]; }
-    await espera(45);
+  const w = video.videoWidth, h = video.videoHeight, novo = (l, a) => { const c = document.createElement('canvas'); c.width = l; c.height = a; return c; };
+  let a = novo(w, h), b = novo(w, h), nota = -1; const ms = Visao.miolos(pts, obra.duas, w, h).map(m => [m, novo(m[2], m[3]).getContext('2d', { willReadFrequently: true })]);
+  const fim = performance.now() + 2200;
+  for (let i = 0; i < 24 && cam.ligada && (i < 6 || performance.now() < fim); i++) {
+    b.getContext('2d').drawImage(video, 0, 0); let n = 1;
+    for (const [[x, y, l, al, k], c] of ms) { c.drawImage(b, x, y, l, al, 0, 0, l, al); n = Math.min(n, Visao.nitidez(c.getImageData(0, 0, l, al), k)); if (n <= nota) break; }
+    if (n > nota) { nota = n;[a, b] = [b, a]; }
+    if (nota >= BOA && i >= 3) break;
+    await proximoQuadro();
   }
   return new Promise((s, f) => a.toBlob(x => x ? s(x) : f(new Error('foto vazia')), 'image/jpeg', .94));
 }
+const proximoQuadro = () => Promise.race([espera(80), new Promise(r => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(r) : setTimeout(r, 34))]);
 async function fotografar(manual) {
   if (cam.ocupada || !video.videoWidth) return; cam.ocupada = true;
   const o = obra;
   try {
     let melhor = null;
     for (let v = 0; v < 3 && cam.ligada; v++) {
-      avisar(v ? 'Saiu tremida. Tirando de novo…' : 'Fotografando… segure', v ? 'ruim' : '');
-      if (manual || v) await espera(500); // o toque na tela balança o celular
-      const blob = await sequencia(); if (!v) { $('clarao').classList.add('on'); setTimeout(() => $('clarao').classList.remove('on'), 60); }
+      avisar(v ? 'Saiu tremida. Apoie os cotovelos, vou tirar de novo' : 'Fotografando… segure', v ? 'ruim' : '');
+      if (v === 1) falar('Saiu tremida. Apoie os cotovelos, vou tirar de novo.');
+      if (manual || v) { await espera(v ? 900 : 400); await esperarCalma(1500); } // o toque na tela balança o celular
+      const blob = await sequencia(v === 1); if (!v) { $('clarao').classList.add('on'); setTimeout(() => $('clarao').classList.remove('on'), 60); }
       avisar('Conferindo a foto…');
       const r = await oficina('processar', { blob, duas: o.duas, giro: o.giro });
       if (!melhor || r.nitidez > melhor.r.nitidez) melhor = { blob, r };
@@ -226,7 +273,7 @@ async function fotografar(manual) {
     let f;
     if (cam.refazer) { const v = cam.refazer; f = await guardar(o, melhor.blob, melhor.r, { id: v.id, ordem: v.ordem, fora: v.fora }); fecharCamera(); som(true); return abrirAjuste(f); }
     f = await guardar(o, melhor.blob, melhor.r); cam.ultima = f.digital; cam.virou = false; await contar();
-    som(!f.aviso, f.aviso === 'tremida' ? 'Guardei, mas pode estar tremida.' : f.aviso ? 'Guardei. Confira o recorte depois.' : 'Foto certa. Vire a página.'); avisar(f.aviso === 'tremida' ? 'Guardada, mas pode estar tremida. Falta luz?' : f.aviso ? 'Guardada. Confira o recorte depois.' : 'Ficou nítida. Vire a página', f.aviso ? 'ruim' : 'bom');
+    som(!f.aviso, f.aviso === 'tremida' ? 'Guardei, mas pode estar tremida. Tente com mais luz.' : f.aviso ? 'Guardei. Confira o recorte depois.' : 'Foto certa. Vire a página.'); avisar(f.aviso === 'tremida' ? 'Guardada, mas pode estar tremida. Tente com mais luz' : f.aviso ? 'Guardada. Confira o recorte depois.' : 'Ficou nítida. Vire a página', f.aviso ? 'ruim' : 'bom');
     await espera(f.aviso ? 2200 : 1000);
   } catch (e) { falha(e); await espera(1000); }
   finally { cam.ocupada = false; cam.desde = 0; cam.firme = 0; }
@@ -235,7 +282,7 @@ $('b-camera').onclick = () => abrirCamera().catch(falha);
 $('b-foto').onclick = () => fotografar(true);
 $('b-auto').onclick = () => { cam.auto = !cam.auto; $('b-auto').setAttribute('aria-pressed', cam.auto); cam.desde = 0; };
 $('b-duas').onclick = async () => { obra.duas = !obra.duas; obra.giro = 0; cam.ultima = null; $('b-duas').textContent = obra.duas ? '2 páginas' : '1 página'; await salvar('obras', obra); };
-$('b-luz').onclick = async () => { const l = $('b-luz').getAttribute('aria-pressed') !== 'true'; try { await cam.trilha.applyConstraints({ advanced: [{ torch: l }] }); $('b-luz').setAttribute('aria-pressed', l); } catch (e) { falha(e); } };
+$('b-luz').onclick = async () => { const l = $('b-luz').getAttribute('aria-pressed') !== 'true'; try { await cam.trilha.applyConstraints({ advanced: [{ torch: l }] }); $('b-luz').setAttribute('aria-pressed', l); obturadorRapido(); } catch (e) { falha(e); } };
 $('b-pronto').onclick = () => { fecharCamera(); verObra(obra).catch(falha); };
 document.addEventListener('visibilitychange', () => { if (cam.ligada) { if (document.hidden) { fecharCamera(); cam.pausada = true; } } else if (cam.pausada && !document.hidden) { cam.pausada = false; if (!$('t-camera').hidden) abrirCamera(cam.refazer).catch(falha); } });
 
@@ -295,22 +342,38 @@ $('p-x').onclick = () => $('d-pdf').close();
 $('p-nome').oninput = pdfZerar; document.querySelectorAll('[name=folha]').forEach(r => r.onchange = pdfZerar);
 // prévia: as mesmas imagens e a mesma divisão que vão para o arquivo
 const juntas = () => document.querySelector('[name=folha]:checked').value === 'jun';
-async function folhasDe(o) { const fs = (await fotosDe(o)).map(visiveis).filter(v => v.length); return juntas() ? fs : fs.flat().map(p => [p]); }
-let vUrls = [];
-async function verPDF(nome) {
-  const fl = await folhasDe(obra), V = $('v-folhas'); V.textContent = ''; $('v-nome').textContent = nome + '.pdf';
-  $('v-info').textContent = plural(fl.length, 'folha', 'folhas') + '. Toque numa folha para ampliar.';
-  fl.forEach((f, i) => {
-    const fig = el('figure', { className: 'folha' }), b = el('button', { ariaLabel: `Ampliar folha ${i + 1}` }, ...f.map(p => { const u = URL.createObjectURL(p.blob); vUrls.push(u); return el('img', { loading: 'lazy', width: p.w, height: p.h, style: 'height:auto', className: f.length < 2 ? 'so' : '', src: u, alt: '' }); }));
+async function itensDe(o) { // cada folha é uma lista de {f: foto, i: qual página, p: imagem}
+  const fs = (await fotosDe(o)).map(f => f.paginas.map((p, i) => ({ f, i, p })).filter(x => !f.fora[x.i])).filter(v => v.length);
+  return juntas() ? fs : fs.flat().map(x => [x]);
+}
+const folhasDe = async o => (await itensDe(o)).map(f => f.map(x => x.p));
+let vUrls = [], vMudou = false, vUltima = null, tDesf;
+async function verPDF(nome) { $('v-nome').textContent = nome + '.pdf'; vMudou = false; $('v-desfaz').hidden = true; await montarPrevia(); $('d-ver').showModal(); $('d-ver').scrollTo(0, 0); }
+async function montarPrevia() {
+  const fl = await itensDe(obra), V = $('v-folhas'), velhas = vUrls; vUrls = [];
+  $('v-info').textContent = fl.length ? plural(fl.length, 'folha', 'folhas') + '. Toque numa folha para ampliar.' : 'Não sobrou nenhuma página neste PDF.';
+  V.replaceChildren(...fl.map((f, i) => {
+    const fig = el('figure', { className: 'folha' }), b = el('button', { className: 'img', ariaLabel: `Ampliar folha ${i + 1}` }, ...f.map(({ p }) => { const u = URL.createObjectURL(p.blob); vUrls.push(u); return el('img', { loading: 'lazy', width: p.w, height: p.h, style: 'height:auto', className: f.length < 2 ? 'so' : '', src: u, alt: '' }); }));
     b.onclick = e => {
       const r = b.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height, perto = fig.classList.toggle('perto');
       const n = b.getBoundingClientRect(), D = $('d-ver'); D.scrollTop += n.top + n.height * fy - D.clientHeight / 2; D.scrollLeft = perto ? D.scrollLeft + n.left + n.width * fx - D.clientWidth / 2 : 0;
     };
-    fig.append(b, el('figcaption', { textContent: `Folha ${i + 1} de ${fl.length}` })); V.append(fig);
-  });
-  $('d-ver').showModal(); $('d-ver').scrollTo(0, 0);
+    const apagar = f.map((x, k) => el('button', { className: 'leve perigo', textContent: f.length < 2 ? 'Apagar página' : k ? 'Apagar a da direita' : 'Apagar a da esquerda', onclick: () => apagarPagina(x, i + 1).catch(falha) }));
+    fig.append(b, el('figcaption', {}, el('span', { textContent: `Folha ${i + 1} de ${fl.length}` }), el('span', {}, ...apagar))); return fig;
+  }));
+  velhas.forEach(URL.revokeObjectURL);
 }
-$('d-ver').addEventListener('close', () => { $('v-folhas').textContent = ''; vUrls.forEach(URL.revokeObjectURL); vUrls = []; });
+async function trocarFora(x, valor) { x.f.fora[x.i] = valor; await salvar('fotos', x.f); vMudou = true; const t = $('d-ver').scrollTop; await montarPrevia(); $('d-ver').scrollTo(0, t); }
+async function apagarPagina(x, n) {
+  await trocarFora(x, true); vUltima = x; $('v-msg').textContent = 'Página apagada da folha ' + n; $('v-desfaz').hidden = false;
+  clearTimeout(tDesf); tDesf = setTimeout(() => $('v-desfaz').hidden = true, 8000);
+}
+$('v-volta').onclick = () => { $('v-desfaz').hidden = true; if (vUltima) trocarFora(vUltima, false).catch(falha); vUltima = null; };
+$('d-ver').addEventListener('close', () => { $('v-folhas').textContent = ''; vUrls.forEach(URL.revokeObjectURL); vUrls = [];
+  if (vMudou) { // o arquivo pronto ficou velho
+    if ($('d-pdf').open) pdfZerar(); verObra(obra).then(() => { if ($('b-pdf').disabled) $('d-pdf').close(); }).catch(falha);
+  }
+});
 $('v-x').onclick = () => $('d-ver').close();
 $('b-ver').onclick = () => verPDF(limparNome(obra.pdf || obra.nome)).catch(falha);
 $('p-ver').onclick = () => verPDF(limparNome($('p-nome').value) || obra.nome).catch(falha);

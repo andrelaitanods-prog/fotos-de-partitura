@@ -292,8 +292,8 @@ function limpar(img) {
 }
 /* Nitidez da página: quão abrupta é a passagem papel->tinta, no pior sentido
    (o tremor borra só numa direção). Medida como fração da largura da página. */
-function nitidez(img) {
-  const w = img.width, h = img.height, d = img.data, k = Math.max(1, Math.round(w / 1000));
+function nitidez(img, passo) {
+  const w = img.width, h = img.height, d = img.data, k = passo || Math.max(1, Math.round(w / 1000));
   const hx = new Uint32Array(1024), hy = new Uint32Array(1024); let n = 0;
   const L = (x, y) => { const i = (y * w + x) * 4; return d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; };
   for (let y = Math.round(h * .08); y < h * .92; y += 2) for (let x = Math.round(w * .06); x < w * .94; x++) {
@@ -303,6 +303,16 @@ function nitidez(img) {
   }
   const q = H => { let s = 0, i = 1023; while (i > 0 && (s += H[i]) < n * .004) i--; return i / 1023; };
   return Math.min(q(hx), q(hy));
+}
+/* Quanto da página já limpa é tinta: página vazia não serve para julgar tremor */
+function tinta(limpa) { let n = 0; const d = limpa.data; for (let i = 0; i < d.length; i += 4) if (d[i] < 128) n++; return n / (d.length / 4); }
+/* Miolo de cada página [x, y, largura, altura] em pixels, para medir nitidez sem recortar tudo */
+function miolos(pontos, duas, w, h) {
+  return (duas ? [[0, 1, 4, 5], [1, 2, 3, 4]] : [[0, 2, 3, 5]]).map(q => {
+    const x = q.map(i => pontos[i][0] * w), y = q.map(i => pontos[i][1] * h), l = Math.max(...x) - Math.min(...x), a = Math.max(...y) - Math.min(...y);
+    const cw = Math.max(40, Math.round(l * .5)), ch = Math.max(40, Math.round(a * .5));
+    return [Math.round(lim((Math.max(...x) + Math.min(...x) - cw) / 2, 0, w - cw)), Math.round(lim((Math.max(...y) + Math.min(...y) - ch) / 2, 0, h - ch)), cw, ch, Math.max(1, Math.round(Math.max(l, a) / 1000))];
+  });
 }
 /* Miniatura da área do caderno, para reconhecer página repetida */
 function digital(img, pontos) {
@@ -323,5 +333,5 @@ function parecidas(a, b) {
   }
   return best;
 }
-raiz.Visao = { reduzir, detectar, recortar, limpar, nitidez, digital, parecidas };
+raiz.Visao = { reduzir, detectar, recortar, limpar, nitidez, tinta, miolos, digital, parecidas };
 })(typeof self !== 'undefined' ? self : globalThis);
